@@ -2,7 +2,17 @@
 
 The Krita under test runs in a bubblewrap sandbox with its own profile, /tmp, runtime dir and X server
 (see private_krita.py); it can never reach the user's Krita or desktop. Skips with a reason when Krita
-cannot be started that way. Set KRITA_MCP_SKIP_INTEGRATION=1 to skip on purpose.
+cannot be started that way.
+
+Krita 6.x headless behavior & overrides:
+  * Some Krita 6.x builds (for example 6.0.5) may stall inside the isolated bwrap + Xvfb + dummy D-Bus
+    namespace without loading Python plugins or opening the bridge socket, causing these tests to skip
+    once the startup timeout expires.
+  * Override the startup timeout (default 150s) with KRITA_MCP_TEST_TIMEOUT=<seconds> (e.g. 30).
+  * Skip explicitly with KRITA_MCP_SKIP_INTEGRATION=1.
+  * Try offscreen Qt platform instead of Xvfb with KRITA_MCP_TEST_DISPLAY=offscreen.
+  * To verify against your already-running Krita instance instead of the headless sandbox, launch Krita
+    with the Agent Bridge plugin enabled and run: ./krita-mcp --check (optionally setting KRITA_MCP_SOCKET).
 """
 
 from __future__ import annotations

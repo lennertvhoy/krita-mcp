@@ -49,11 +49,23 @@ def _parents(pid: int) -> list[int]:
     return chain
 
 
+def _default_start_timeout() -> float:
+    raw = os.environ.get("KRITA_MCP_TEST_TIMEOUT", "").strip()
+    if raw:
+        try:
+            value = float(raw)
+            if value > 0:
+                return value
+        except ValueError:
+            pass
+    return 150.0
+
+
 class PrivateKrita:
-    def __init__(self, allow_script: bool = False, start_timeout: float = 150.0, broken_socket: bool = False):
+    def __init__(self, allow_script: bool = False, start_timeout: float | None = None, broken_socket: bool = False):
         self.allow_script = allow_script
         self.broken_socket = broken_socket  # point KRITA_MCP_SOCKET into a folder that does not exist
-        self.start_timeout = start_timeout
+        self.start_timeout = _default_start_timeout() if start_timeout is None else start_timeout
         self.root: Path | None = None
         self.proc: subprocess.Popen | None = None
         self.krita_pid: int | None = None

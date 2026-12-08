@@ -7,8 +7,8 @@
 #   ./register.sh --remove      unregister everywhere
 #   ./register.sh --remove --dry-run
 #
-# Files edited directly (omp, cursor-agent, crush, OpenCode) are backed up once per day as
-# <file>.pre-krita-mcp-<date>.
+# Files edited directly (omp, cursor-agent, crush, OpenCode, and kilo on --remove) are backed up
+# once per day as <file>.pre-krita-mcp-<date>.
 set -uo pipefail
 
 here="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")"
@@ -20,7 +20,7 @@ for arg in "$@"; do
   case "$arg" in
     --dry-run) dry=true ;;
     --remove) remove=true ;;
-    -h|--help) sed -n '2,12p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,11p' "$0"; exit 0 ;;
     *) echo "usage: $0 [--dry-run] [--remove]" >&2; exit 2 ;;
   esac
 done
@@ -68,8 +68,46 @@ do_cli_agent() {  # do_cli_agent <agent> <binary> <is-registered cmd> <add cmd> 
   fi
 }
 
-do_cli_agent claude claude "json_has $HOME/.claude.json mcpServers" \
-  "claude mcp add --scope user $NAME -- $LAUNCHER" "claude mcp remove --scope user $NAME"
+# claude: avoid invoking unhydrated mise shims/wrappers (which hang downloading binaries in a fresh HOME)
+is_mise_shim() {
+  local p="$1"
+  [[ -n $p && -e $p ]] || return 1
+  [[ $p == */mise/shims/* || "$(readlink -f "$p" 2>/dev/null)" == */mise ]] && return 0
+  grep -IqE '(^|[[:space:]])mise[[:space:]]|exec[[:space:]].*[[:space:]]claude([[:space:]]|$)' "$p" 2>/dev/null
+}
+
+claude_bin=claude
+if ! $dry && have claude; then
+  claude_path="$(command -v claude)"
+  if is_mise_shim "$claude_path" || ! timeout 10 claude --version >/dev/null 2>&1; then
+    newest="$(ls -d "${XDG_DATA_HOME:-$HOME/.local/share}"/mise/installs/claude/*/claude \
+                    "${XDG_DATA_HOME:-$HOME/.local/share}"/mise/installs/claude/*/bin/claude \
+                    "$HOME"/.local/share/mise/installs/claude/*/claude \
+                    "$HOME"/.local/share/mise/installs/claude/*/bin/claude 2>/dev/null | sort -V | tail -n1)"
+    if [[ -n $newest && -x $newest ]]; then
+      claude_bin="$newest"
+    else
+      fallback=""
+      while IFS= read -r cand; do
+        is_mise_shim "$cand" && continue
+        fallback="$cand"
+        break
+      done < <(type -ap claude 2>/dev/null || true)
+      if [[ -n $fallback ]]; then
+        claude_bin="$fallback"
+      elif is_mise_shim "$claude_path"; then
+        claude_bin=""
+      fi
+    fi
+  fi
+fi
+
+if [[ -n $claude_bin ]]; then
+  do_cli_agent claude "$claude_bin" "json_has $HOME/.claude.json mcpServers" \
+    "$claude_bin mcp add --scope user $NAME -- $LAUNCHER" "$claude_bin mcp remove --scope user $NAME"
+else
+  line claude "not installed (unhydrated mise shim)"
+fi
 do_cli_agent codex codex "registered_in $HOME/.codex/config.toml '^\[mcp_servers\.$NAME\]'" \
   "codex mcp add $NAME -- $LAUNCHER" "codex mcp remove $NAME"
 
@@ -107,8 +145,29 @@ else
   line cursor-agent "not installed"
 fi
 
-do_cli_agent kilo kilo "registered_in $HOME/.config/kilo/kilo.jsonc '\"$NAME\"[[:space:]]*:[[:space:]]*\{'" \
-  "kilo mcp add $NAME -- $LAUNCHER" "kilo mcp remove $NAME"
+# kilo CLI only provides add/list/auth/logout/debug (no `kilo mcp remove`), so --remove edits kilo.jsonc directly
+kilo_cfg="${XDG_CONFIG_HOME:-$HOME/.config}/kilo/kilo.jsonc"
+if $remove; then
+  if ! have kilo && [[ ! -f $kilo_cfg ]]; then
+    line kilo "not installed"
+  elif registered_in "$kilo_cfg" "\"$NAME\"[[:space:]]*:[[:space:]]*\{"; then
+    if json_has "$kilo_cfg" mcp; then
+      jsonfile kilo "$kilo_cfg" mcp '{}'
+    else
+      line kilo "remove mcp.$NAME manually from $kilo_cfg (kilo CLI has no 'mcp remove' subcommand)"
+    fi
+  else
+    line kilo "not registered"
+  fi
+else
+  if ! have kilo; then
+    line kilo "not installed"
+  elif registered_in "$kilo_cfg" "\"$NAME\"[[:space:]]*:[[:space:]]*\{"; then
+    line kilo "already registered"
+  else
+    cli kilo kilo mcp add "$NAME" -- "$LAUNCHER"
+  fi
+fi
 do_cli_agent grok grok "registered_in $HOME/.grok/config.toml '^\[mcp_servers\.$NAME\]'" \
   "grok mcp add $NAME $LAUNCHER" "grok mcp remove $NAME"
 

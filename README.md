@@ -128,7 +128,7 @@ Rules are enforced inside `pykrita/agent_bridge/rules.py` and mirrored on the MC
 - **Does not auto-launch Krita:** Krita must already be running with `agent_bridge` enabled; otherwise every tool returns a plain one-sentence error.
 - **Native `Ctrl+Z` vs. `krita_undo`:** Pixel edits made via `setPixelData` are tracked by `agent_bridge`'s journal rather than Krita's native `Ctrl+Z` stack. If you paint manually between agent calls, undo via `krita_undo` immediately after an agent call rather than interleaving manual strokes.
 - **Single-threaded GUI execution:** All bridge requests execute sequentially on Krita's main Qt thread; heavy filters or large canvases block subsequent calls until finished.
-- **Integration test prerequisites:** The isolated end-to-end test suite requires `krita`, `bwrap`, and `Xvfb` (Krita 6.0.4 crashes under `QT_QPA_PLATFORM=offscreen` due to a null clipboard at startup).
+- **Integration test prerequisites:** The isolated end-to-end test suite requires `krita`, `bwrap`, and `Xvfb` (Krita 6.0.4 crashes under `QT_QPA_PLATFORM=offscreen` due to a null clipboard at startup). Note that some Krita 6.x builds (including 6.0.5) can stall inside the isolated `bwrap` + `Xvfb` + dummy D-Bus namespace without loading the Python plugin or opening the socket; in that case `tests.test_integration` skips cleanly once the startup timeout expires.
 
 ## Development & verification
 
@@ -144,7 +144,13 @@ bash -n install.sh register.sh krita-mcp
 python3 -B -m py_compile krita_mcp.py kritarc_switch.py mcp_json_entry.py pykrita/agent_bridge/*.py tests/*.py
 ```
 
-`tests/test_integration.py` never touches your running Krita instance or `~/.config`: `tests/private_krita.py` sandboxes Krita in `bubblewrap` with private tmpfs mounts, `--unshare-net`/`--unshare-ipc`/`--unshare-pid`, a temporary `HOME`/`XDG_*` tree, and a private `Xvfb` display. Set `KRITA_MCP_SKIP_INTEGRATION=1` to skip it explicitly.
+`tests/test_integration.py` never touches your running Krita instance or `~/.config`: `tests/private_krita.py` sandboxes Krita in `bubblewrap` with private tmpfs mounts, `--unshare-net`/`--unshare-ipc`/`--unshare-pid`, a temporary `HOME`/`XDG_*` tree, and a private `Xvfb` display.
+
+Integration test controls and live verification:
+- Override the startup timeout (default `150` seconds) via `KRITA_MCP_TEST_TIMEOUT=30` (useful on Krita 6.x builds where headless `bwrap`+`Xvfb` stalls before opening the socket).
+- Skip the integration suite explicitly with `KRITA_MCP_SKIP_INTEGRATION=1`.
+- Test Qt's offscreen platform instead of `Xvfb` with `KRITA_MCP_TEST_DISPLAY=offscreen`.
+- Verify against a **running Krita instance** instead of the headless sandbox: enable **Agent Bridge** in Krita, then run `./krita-mcp --check` (or `KRITA_MCP_SOCKET=/path/to/krita-mcp.sock ./krita-mcp --check` if overridden).
 
 ## Uninstall
 
