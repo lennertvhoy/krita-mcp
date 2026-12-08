@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# krita-mcp: MCP stdio launcher for the Krita agent_bridge plugin over a private Unix socket.
+# Symlinked to ~/.local/bin/krita-mcp by install.sh.
+here="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")"
+exec "${PYTHON3:-python3}" "$here/krita_mcp.py" "$@"

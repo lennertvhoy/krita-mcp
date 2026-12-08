@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Service
+ServiceTypes=Krita/PythonPlugin
+X-KDE-Library=agent_bridge
+X-Python-2-Compatible=false
+Name=Agent Bridge (krita-mcp)
+Comment=Lets local coding agents inspect and edit documents through a private Unix socket (krita-mcp)
