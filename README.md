@@ -2,9 +2,20 @@
 
 A zero-dependency [Model Context Protocol (MCP)](https://modelcontextprotocol.io/) server and Krita 6 (Qt6) Python plugin (`agent_bridge`) that lets local AI coding agents inspect and edit documents in a running Krita instance over a private Unix socket.
 
+**Why stdio + a private Unix socket beats localhost HTTP:** An HTTP server on `localhost` exposes your editor to any browser tab or local process that can reach the port, and requires token management to keep it locked down. Pairing MCP over stdio with a `0600` Unix domain socket delegates authentication directly to Linux file permissions, opens zero network ports, and fails cleanly when Krita is closed.
+
+Example agent workflow against a running Krita window:
+
+1. `krita_status` checks which document and layer are currently active.
+2. `krita_view` renders a downscaled PNG of the canvas so the agent can inspect the artwork.
+3. `krita_layer_add` creates a fresh paint layer above the background.
+4. `krita_draw_shapes` and `krita_draw_text` paint vector callouts and labels onto the new layer.
+5. `krita_view` verifies the visual result (or `krita_undo` reverts the edit immediately).
+6. `krita_document_export` writes the finished PNG under `$HOME` or `/tmp`.
+
 ## Highlights
 
-- **Zero third-party dependencies:** ~2,700 lines of pure Python standard library plus Krita's bundled Qt6/PyQt6 — small enough to read and audit end to end.
+- **Zero third-party dependencies:** ~2,700 lines of pure Python standard library plus Krita's bundled Qt6/PyQt6, small enough to read and audit end to end.
 - **26 focused `krita_*` tools:** Inspect status/pixels/layers, render PNG views, create/open/save/export documents, manage layer trees, draw vector/SVG shapes and text, fill/erase/paste images, apply filters, edit selections, run allow-listed Krita actions, and undo/redo.
 - **Local-only safety model:** Communicates over a `0600` Unix domain socket (no TCP ports, no telemetry), restricts file I/O to `$HOME` and `/tmp`, enforces document/shape/image caps, exposes no quit/close tools, and keeps `krita_run_script` disabled unless explicitly opted in.
 - **Predictable undo journal:** Bridges Krita's Python pixel-API undo gap with a per-document undo/redo journal and SHA-1 overwrite verification.
@@ -49,7 +60,7 @@ krita-mcp --check
 
 ### Register with MCP clients
 
-`./register.sh` registers the `krita` MCP server with supported agent CLIs detected on `PATH` (Claude Code, Codex CLI, Gemini CLI, Qwen Code, Copilot CLI, pi, omp, Cursor Agent, Kilo Code, Grok CLI, Crush, OpenCode). Direct config edits are backed up once per day as `<file>.pre-krita-mcp-<YYYYMMDD>`.
+`./register.sh` registers the `krita` MCP server with supported agent CLIs detected on `PATH` (Claude Code, Codex CLI, Gemini CLI, Qwen Code, Copilot CLI, Cursor Agent, Kilo Code, Grok CLI, Crush, OpenCode, and smaller terminal agent CLIs (see `register.sh`)). Direct config edits are backed up once per day as `<file>.pre-krita-mcp-<YYYYMMDD>`.
 
 ```bash
 ./register.sh --dry-run  # preview without writing
@@ -159,11 +170,11 @@ Integration test controls and live verification:
 ./install.sh --remove    # unlink plugin/launcher and disable in kritarc (while Krita is closed)
 ```
 
-## Field notes & workshop
+## Further reading
 
-- **[Building Zero-Dep MCP Servers](https://lennertvhoy.github.io/Lenny_Guides/local-ai/building-zero-dep-mcp-servers/)** — design notes on stdlib-only JSON-RPC stdio bridges, Unix socket isolation, and explicit tool boundaries in *Lenny Guides*.
-- **[Open Engineering Workshop](https://lennertvhoy.github.io/)** — field manual, interactive labs, and companion local-AI tools.
+- **[Building Zero-Dep MCP Servers](https://lennertvhoy.github.io/Lenny_Guides/local-ai/building-zero-dep-mcp-servers/):** design notes on stdlib-only JSON-RPC stdio bridges, Unix socket isolation, and explicit tool boundaries in *Lenny Guides*.
+- **[lennertvhoy.github.io](https://lennertvhoy.github.io/):** guides, interactive labs, and companion local-AI tools.
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
+MIT: see [LICENSE](LICENSE).
