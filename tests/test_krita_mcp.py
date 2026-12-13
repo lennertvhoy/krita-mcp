@@ -160,6 +160,83 @@ class ProtocolTests(Base):
         self.assertTrue(result["isError"])
 
 
+class StdioSubprocessTests(Base):
+    """End-to-end stdio MCP regression test against the actual Python subprocess."""
+
+    def test_stdio_initialize_ping_and_clean_stdout(self):
+        requests = [
+            {
+                "jsonrpc": "2.0",
+                "id": 101,
+                "method": "initialize",
+                "params": {
+                    "protocolVersion": "2025-06-18",
+                    "capabilities": {},
+                    "clientInfo": {"name": "stdio-regression", "version": "1.0"},
+                },
+            },
+            {
+                "jsonrpc": "2.0",
+                "method": "notifications/initialized",
+            },
+            {
+                "jsonrpc": "2.0",
+                "id": "ping-42",
+                "method": "ping",
+            },
+            {
+                "jsonrpc": "2.0",
+                "id": 103,
+                "method": "tools/list",
+            },
+        ]
+        payload = "".join(json.dumps(req) + "\n" for req in requests)
+        env = {**os.environ, "KRITA_MCP_SOCKET": self.sock_path}
+        proc = subprocess.Popen(
+            [sys.executable, "-B", str(ROOT / "krita_mcp.py")],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            env=env,
+        )
+        stdout, stderr = proc.communicate(payload, timeout=10)
+        self.assertEqual(proc.returncode, 0, f"server exited with {proc.returncode}: {stderr}")
+
+        # Startup diagnostics belong strictly on stderr, never on stdout.
+        banner = f"{kmcp.SERVER_NAME} mcp v{kmcp.SERVER_VERSION} ready"
+        self.assertIn(banner, stderr)
+        self.assertIn(self.sock_path, stderr)
+        self.assertNotIn(banner, stdout)
+        self.assertNotIn(self.sock_path, stdout)
+
+        raw_lines = stdout.splitlines()
+        self.assertEqual(len(raw_lines), 3, f"unexpected stdout lines: {raw_lines!r}")
+
+        responses = []
+        for idx, line in enumerate(raw_lines):
+            try:
+                msg = json.loads(line)
+            except json.JSONDecodeError as exc:
+                self.fail(f"non-JSON diagnostic contamination on stdout line {idx}: {line!r} ({exc})")
+            self.assertIsInstance(msg, dict)
+            self.assertEqual(msg.get("jsonrpc"), "2.0")
+            responses.append(msg)
+
+        # Verify exact JSON-RPC ID matching and payload structure.
+        self.assertEqual([r["id"] for r in responses], [101, "ping-42", 103])
+
+        init_res = responses[0]["result"]
+        self.assertEqual(init_res["protocolVersion"], "2025-06-18")
+        self.assertEqual(init_res["serverInfo"]["name"], "krita")
+        self.assertIn("tools", init_res["capabilities"])
+
+        self.assertEqual(responses[1]["result"], {})
+
+        tool_names = [t["name"] for t in responses[2]["result"]["tools"]]
+        self.assertIn("krita_status", tool_names)
+
+
 class AbsentKritaTests(Base):
     def test_every_tool_says_krita_is_not_reachable_without_a_socket(self):
         for t in kmcp.TOOLS:
