@@ -2,8 +2,6 @@
 
 A zero-dependency [Model Context Protocol (MCP)](https://modelcontextprotocol.io/) server and Krita 6 (Qt6) Python plugin (`agent_bridge`) that lets local AI coding agents inspect and edit documents in a running Krita instance over a private Unix socket.
 
-[Open Engineering Workshop](https://lennertvhoy.github.io/) · [Field Guide: Building Zero-Dep MCP Servers](https://lennertvhoy.github.io/Lenny_Guides/local-ai/building-zero-dep-mcp-servers/)
-
 ## Highlights
 
 - **Zero third-party dependencies:** ~2,700 lines of pure Python standard library plus Krita's bundled Qt6/PyQt6 — small enough to read and audit end to end.
