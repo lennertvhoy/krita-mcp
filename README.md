@@ -2,7 +2,7 @@
 
 A zero-dependency [Model Context Protocol (MCP)](https://modelcontextprotocol.io/) server and Krita 6 (Qt6) Python plugin (`agent_bridge`) that lets local AI coding agents inspect and edit documents in a running Krita instance over a private Unix socket.
 
-**Why stdio + a private Unix socket beats localhost HTTP:** An HTTP server on `localhost` exposes your editor to any browser tab or local process that can reach the port, and requires token management to keep it locked down. Pairing MCP over stdio with a `0600` Unix domain socket delegates authentication directly to Linux file permissions, opens zero network ports, and fails cleanly when Krita is closed.
+**Why stdio + a private Unix socket beats localhost HTTP:** An HTTP server on `localhost` exposes your editor to any browser tab or local process that can reach the port, and requires token management to keep it locked down. Pairing MCP over stdio with an owner-only (`0600`) Unix domain socket delegates authentication directly to Linux file permissions, opens zero network ports, and fails cleanly when Krita is closed.
 
 Example agent workflow against a running Krita window:
 
@@ -80,13 +80,13 @@ codex mcp add krita -- ~/.local/bin/krita-mcp
 gemini mcp add -s user krita ~/.local/bin/krita-mcp
 ```
 
-Generic JSON `mcpServers` entry:
+Generic JSON `mcpServers` entry (if your client does not expand `~`, use the full path; `/path/to/krita-mcp/krita-mcp` also works if running straight from a checkout):
 
 ```json
 {
   "mcpServers": {
     "krita": {
-      "command": "/path/to/krita-mcp/krita-mcp"
+      "command": "~/.local/bin/krita-mcp"
     }
   }
 }
